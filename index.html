@@ -3,58 +3,89 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JARVIS Takip</title>
+  <title>Not Defteri · ZEL</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f1218; color: #eef2f7; margin: 0; padding: 16px; }
-    .card { max-width: 560px; margin: auto; background: #171c26; border: 1px solid #283142; border-radius: 14px; padding: 16px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-    input, select, button { border-radius: 10px; border: 1px solid #323e54; padding: 10px; font-size: 14px; }
-    input, select { background: #0f1218; color: #eef2f7; flex: 1; }
-    button { background: #2b6cb0; color: #fff; border: none; cursor: pointer; font-weight: 600; }
-    .chat { height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
-    .msg { padding: 10px 12px; border-radius: 12px; max-width: 85%; line-height: 1.4; white-space: pre-wrap; }
-    .user { background: #254e7a; align-self: flex-end; }
-    .bot { background: #222a38; align-self: flex-start; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #0f1218; color: #eef2f7; margin: 0; padding: 14px; }
+    .app { max-width: 600px; margin: auto; background: #171c26; border: 1px solid #283142; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    h3 { margin: 0; font-size: 17px; }
     .small { font-size: 12px; color: #9fb0c8; }
+    .btn-ghost { background: #222a38; color: #dce6f5; border: 1px solid #323e54; border-radius: 9px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+    .key-box { display: none; gap: 8px; }
+    .key-box.open { display: flex; }
+    input, select, textarea, button { border-radius: 10px; border: 1px solid #323e54; font-size: 14px; }
+    input, select, textarea { background: #0f1218; color: #eef2f7; padding: 10px; }
+    button { background: #2b6cb0; color: #fff; border: none; padding: 10px 12px; cursor: pointer; font-weight: 600; }
+    .note-area { width: 100%; min-height: 150px; resize: vertical; line-height: 1.45; }
+    .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .bar select { flex: 1; min-width: 150px; }
+    .chat { height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+    .msg { padding: 10px 12px; border-radius: 12px; max-width: 88%; line-height: 1.4; white-space: pre-wrap; font-size: 14px; }
+    .user { background: #254e7a; align-self: flex-end; }
+    .bot { background: #222a38; align-self: flex-start; border-left: 3px solid #4c8eda; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h3>JARVIS Takip (Öğretmen · Koç · Veli) <span class="small">v2</span></h3>
-    <div class="row">
-      <input id="apiKey" type="password" placeholder="Gemini API anahtarını buraya yapıştır" />
+  <div class="app">
+    <div class="top">
+      <div>
+        <h3>Not Defteri <span class="small">v3</span></h3>
+        <div class="small" id="saveStatus">Notlar bu cihazda tutulur.</div>
+      </div>
+      <button class="btn-ghost" onclick="toggleKey()">Anahtar</button>
+    </div>
+
+    <div class="key-box" id="keyBox">
+      <input id="apiKey" type="password" placeholder="Gemini API anahtarı" style="flex:1" />
       <button onclick="saveKey()">Kaydet</button>
     </div>
-    <div class="row">
-      <select id="mode">
-        <option value="OGRETMEN">Öğretmen Modu</option>
-        <option value="KOC">Koç Modu</option>
-        <option value="VELI">Veli Modu</option>
+
+    <textarea id="note" class="note-area" placeholder="Bugünkü notlarını, kararlarını, kaçırdıklarını buraya yaz..." oninput="saveNote()"></textarea>
+
+    <div class="bar">
+      <select id="tone">
+        <option value="DENGE">Sevgi + Yargı (Dengeli)</option>
+        <option value="SEVGI">Sadece Sev (Sıcak)</option>
+        <option value="YARGI">Sert Yargıla (Acımasız)</option>
       </select>
-      <button onclick="quickCheck('İlaç/rutin saatimi kontrol et')">İlaç Onayı</button>
-      <button onclick="quickCheck('Bugünkü ders hedefimi sorgula')">Ders Sor</button>
+      <button onclick="reviewNote()">Notumu Yargıla</button>
     </div>
+
     <div id="chat" class="chat"></div>
-    <div class="row">
-      <input id="prompt" placeholder="Bir şey yaz..." onkeydown="if(event.key==='Enter') sendMsg()" />
+
+    <div class="bar">
+      <input id="prompt" placeholder="İçini dök..." style="flex:1" onkeydown="if(event.key==='Enter') sendMsg()" />
       <button onclick="sendMsg()">Gönder</button>
     </div>
-    <div class="small">Anahtar sadece bu cihazda saklanır.</div>
   </div>
+
   <script>
     const keyInput = document.getElementById("apiKey");
+    const noteEl = document.getElementById("note");
     const chatEl = document.getElementById("chat");
-    keyInput.value = localStorage.getItem("gemini_key") || "";
+    const statusEl = document.getElementById("saveStatus");
 
-    const MODES = {
-      OGRETMEN: "Sen Ali Eren'in öğretmenisin. Kısa sor, hatayı net söyle, tek mini soru bırak.",
-      KOC: "Sen Ali Eren'in koçusun. Ertelemeleri yüzüne vur, tek küçük adım ver.",
-      VELI: "Sen Ali Eren'in velisisin. İlaç ve uyku takibinde kısa ve net konuş. Tıbbi doz önerme."
+    keyInput.value = localStorage.getItem("gemini_key") || "";
+    noteEl.value = localStorage.getItem("zel_note_v3") || "";
+
+    const TONES = {
+      DENGE: "Sen Ali Eren'in hem en yakın dostu/sahiplenen kişisi hem de bahane kabul etmeyen yargılayıcısısın. Önce onu sevdiğini ve değerini kısa hissettir, sonra erteleme/çelişki/eksik varsa net yargıla. Türkçe, samimi ve kısa yaz.",
+      SEVGI: "Sen Ali Eren'i koşulsuz seven, yoran günlerinde omzuna dokunan sıcak bir sırdaşsın. Yargılamadan rahatlat ve kısa yaz.",
+      YARGI: "Sen Ali Eren'in yüzüne gerçeği çarpan sert ama özünü bilen yargılayıcısısın. Bahaneleri kes, tek net iğneleme bırak. Kısa yaz."
     };
 
+    function toggleKey() {
+      document.getElementById("keyBox").classList.toggle("open");
+    }
     function saveKey() {
       localStorage.setItem("gemini_key", keyInput.value.trim());
-      addMsg("Anahtar bu cihaza kaydedildi.", "bot");
+      document.getElementById("keyBox").classList.remove("open");
+      addMsg("Anahtar gizlice kaydedildi.", "bot");
+    }
+    function saveNote() {
+      localStorage.setItem("zel_note_v3", noteEl.value);
+      statusEl.textContent = "Kaydedildi (" + new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + ")";
     }
     function addMsg(text, cls) {
       const d = document.createElement("div");
@@ -63,57 +94,79 @@
       chatEl.appendChild(d);
       chatEl.scrollTop = chatEl.scrollHeight;
     }
-    function quickCheck(text) {
-      document.getElementById("prompt").value = text;
+    function reviewNote() {
+      const n = noteEl.value.trim();
+      if (!n) return addMsg("Önce deftere bir şeyler karala.", "bot");
+      document.getElementById("prompt").value = "Defterimdeki notları oku ve beni değerlendir:\n" + n;
       sendMsg();
     }
-    async function pickModel(key) {
+    async function pickModels(key) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error?.message || `HTTP ${r.status}`);
-
       const blocked = ["tts", "audio", "image", "imagen", "veo", "embedding", "live", "native", "aqa", "robotics"];
-      const list = (j.models || []).filter(m => {
-        const methods = m.supportedGenerationMethods || [];
-        const name = (m.name || "").toLowerCase();
-        return methods.includes("generateContent") && !blocked.some(b => name.includes(b));
-      });
-
-      const cleanFlash = list.find(m => m.name.toLowerCase().includes("flash") && !m.name.toLowerCase().includes("preview"));
-      const anyFlash = list.find(m => m.name.toLowerCase().includes("flash"));
-      const chosen = cleanFlash || anyFlash || list[0];
-      if (!chosen) throw new Error("Metin modeli bulunamadı.");
-      return chosen.name.replace(/^models\//, "");
+      const list = (j.models || [])
+        .filter(m => {
+          const methods = m.supportedGenerationMethods || [];
+          const name = (m.name || "").toLowerCase();
+          return methods.includes("generateContent") && !blocked.some(b => name.includes(b));
+        })
+        .map(m => m.name.replace(/^models\//, ""));
+      const ordered = [
+        ...list.filter(n => n.includes("flash") && !n.includes("preview")),
+        ...list.filter(n => n.includes("flash")),
+        ...list.filter(n => !n.includes("flash"))
+      ];
+      const unique = [...new Set(ordered)];
+      if (!unique.length) throw new Error("Metin modeli bulunamadı.");
+      return unique;
     }
     async function sendMsg() {
       const key = (localStorage.getItem("gemini_key") || keyInput.value || "").trim();
-      const mode = document.getElementById("mode").value;
+      const tone = document.getElementById("tone").value;
       const inp = document.getElementById("prompt");
       const text = inp.value.trim();
-      if (!key) return addMsg("Önce API anahtarını girip Kaydet'e bas.", "bot");
+      if (!key) {
+        document.getElementById("keyBox").classList.add("open");
+        return addMsg("Sağ üstteki Anahtar yerinden API anahtarını gir.", "bot");
+      }
       if (!text) return;
       inp.value = "";
-      addMsg(text, "user");
+      addMsg(text.startsWith("Defterimdeki notları oku") ? "Notlarımı yargıla." : text, "user");
 
       try {
-        const model = await pickModel(key);
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              system_instruction: { parts: [{ text: MODES[mode] }] },
-              contents: [{ parts: [{ text }] }]
-            })
+        const candidates = await pickModels(key);
+        let lastErr = "";
+        for (const model of candidates) {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  system_instruction: { parts: [{ text: TONES[tone] }] },
+                  contents: [{ parts: [{ text }] }]
+                })
+              }
+            );
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+              const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "Boş yanıt döndü.";
+              addMsg(reply, "bot");
+              return;
+            }
+            lastErr = `${model}: ${data?.error?.message || res.status}`;
+            if (res.status === 503 || res.status === 429) {
+              await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+              continue;
+            }
+            break;
           }
-        );
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return addMsg(`Hata (${model}): ${data?.error?.message || res.status}`, "bot");
-        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "Boş yanıt döndü.";
-        addMsg(`[${mode} · ${model}] ${reply}`, "bot");
+        }
+        addMsg("Hata: " + lastErr, "bot");
       } catch (e) {
-        addMsg(`Hata: ${e?.message || "bağlantı hatası"}`, "bot");
+        addMsg("Hata: " + (e?.message || "bağlantı hatası"), "bot");
       }
     }
   </script>
