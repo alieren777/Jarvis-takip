@@ -12,7 +12,7 @@
     input, select { background: #0f1218; color: #eef2f7; flex: 1; }
     button { background: #2b6cb0; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     .chat { height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
-    .msg { padding: 10px 12px; border-radius: 12px; max-width: 85%; line-height: 1.4; }
+    .msg { padding: 10px 12px; border-radius: 12px; max-width: 85%; line-height: 1.4; white-space: pre-wrap; }
     .user { background: #254e7a; align-self: flex-end; }
     .bot { background: #222a38; align-self: flex-start; }
     .small { font-size: 12px; color: #9fb0c8; }
@@ -22,7 +22,7 @@
   <div class="card">
     <h3>JARVIS Takip (Öğretmen · Koç · Veli)</h3>
     <div class="row">
-      <input id="apiKey" type="password" placeholder="Gemini API anahtarını buraya yapıştır (sadece cihazda)" />
+      <input id="apiKey" type="password" placeholder="Gemini API anahtarını buraya yapıştır" />
       <button onclick="saveKey()">Kaydet</button>
     </div>
     <div class="row">
@@ -39,7 +39,7 @@
       <input id="prompt" placeholder="Bir şey yaz..." onkeydown="if(event.key==='Enter') sendMsg()" />
       <button onclick="sendMsg()">Gönder</button>
     </div>
-    <div class="small">Not: API anahtarı sunucuya gönderilmez; tarayıcıda saklanır.</div>
+    <div class="small">Anahtar sadece bu cihazda saklanır.</div>
   </div>
   <script>
     const keyInput = document.getElementById("apiKey");
@@ -47,9 +47,9 @@
     keyInput.value = localStorage.getItem("gemini_key") || "";
 
     const MODES = {
-      OGRETMEN: "Sen Ali Eren'in öğretmenisin. Konuyu kısa sorgula, hatayı önce nerede yaptığını söyle, tek mini soru bırak.",
-      KOC: "Sen Ali Eren'in koçusun. Ertelemeleri yüzüne vur, bahane uzarsa tek küçük adım ver.",
-      VELI: "Sen Ali Eren'in velisisin. İlaç, uyku ve takip konusunda kısa, net ve otoriter konuş. Tıbbi doz önerme."
+      OGRETMEN: "Sen Ali Eren'in öğretmenisin. Kısa sor, hatayı net söyle, tek mini soru bırak.",
+      KOC: "Sen Ali Eren'in koçusun. Ertelemeleri yüzüne vur, tek küçük adım ver.",
+      VELI: "Sen Ali Eren'in velisisin. İlaç ve uyku takibinde kısa ve net konuş. Tıbbi doz önerme."
     };
 
     function saveKey() {
@@ -68,7 +68,7 @@
       sendMsg();
     }
     async function sendMsg() {
-      const key = localStorage.getItem("gemini_key") || keyInput.value.trim();
+      const key = (localStorage.getItem("gemini_key") || keyInput.value || "").trim();
       const mode = document.getElementById("mode").value;
       const inp = document.getElementById("prompt");
       const text = inp.value.trim();
@@ -77,24 +77,38 @@
       inp.value = "";
       addMsg(text, "user");
 
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              system_instruction: { parts: [{ text: MODES[mode] }] },
-              contents: [{ parts: [{ text }] }]
-            })
+      const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+      let lastErr = "";
+
+      for (const m of models) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                system_instruction: { parts: [{ text: MODES[mode] }] },
+                contents: [{ parts: [{ text }] }]
+              })
+            }
+          );
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            lastErr = `${m}: HTTP ${res.status} - ${data?.error?.message || "hata"}`;
+            continue;
           }
-        );
-        const data = await res.json();
-        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "Yanıt alınamadı.";
-        addMsg(`[${mode}] ${reply}`, "bot");
-      } catch (e) {
-        addMsg("Bağlantı hatası oluştu.", "bot");
+          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (reply) {
+            addMsg(`[${mode}] ${reply}`, "bot");
+            return;
+          }
+          lastErr = `${m}: boş yanıt`;
+        } catch (e) {
+          lastErr = `${m}: ${e?.message || "bağlantı hatası"}`;
+        }
       }
+      addMsg(`Hata: ${lastErr}`, "bot");
     }
   </script>
 </body>
