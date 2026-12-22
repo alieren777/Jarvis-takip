@@ -69,11 +69,21 @@
     }
     async function pickModel(key) {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
-      const j = await r.json();
+      const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error?.message || `HTTP ${r.status}`);
-      const list = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"));
+      const list = (j.models || []).filter(m => {
+        const methods = m.supportedGenerationMethods || [];
+        const name = (m.name || "").toLowerCase();
+        return methods.includes("generateContent")
+          && !name.includes("tts")
+          && !name.includes("audio")
+          && !name.includes("image")
+          && !name.includes("embedding")
+          && !name.includes("veo")
+          && !name.includes("imagen");
+      });
       const pref = list.find(m => m.name.includes("flash")) || list[0];
-      if (!pref) throw new Error("Uygun model bulunamadı.");
+      if (!pref) throw new Error("Metin üreten uygun model bulunamadı.");
       return pref.name.replace(/^models\//, "");
     }
     async function sendMsg() {
