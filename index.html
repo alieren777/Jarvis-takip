@@ -20,7 +20,7 @@
 </head>
 <body>
   <div class="card">
-    <h3>JARVIS Takip (Öğretmen · Koç · Veli)</h3>
+    <h3>JARVIS Takip (Öğretmen · Koç · Veli) <span class="small">v2</span></h3>
     <div class="row">
       <input id="apiKey" type="password" placeholder="Gemini API anahtarını buraya yapıştır" />
       <button onclick="saveKey()">Kaydet</button>
@@ -71,20 +71,19 @@
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error?.message || `HTTP ${r.status}`);
+
+      const blocked = ["tts", "audio", "image", "imagen", "veo", "embedding", "live", "native", "aqa", "robotics"];
       const list = (j.models || []).filter(m => {
         const methods = m.supportedGenerationMethods || [];
         const name = (m.name || "").toLowerCase();
-        return methods.includes("generateContent")
-          && !name.includes("tts")
-          && !name.includes("audio")
-          && !name.includes("image")
-          && !name.includes("embedding")
-          && !name.includes("veo")
-          && !name.includes("imagen");
+        return methods.includes("generateContent") && !blocked.some(b => name.includes(b));
       });
-      const pref = list.find(m => m.name.includes("flash")) || list[0];
-      if (!pref) throw new Error("Metin üreten uygun model bulunamadı.");
-      return pref.name.replace(/^models\//, "");
+
+      const cleanFlash = list.find(m => m.name.toLowerCase().includes("flash") && !m.name.toLowerCase().includes("preview"));
+      const anyFlash = list.find(m => m.name.toLowerCase().includes("flash"));
+      const chosen = cleanFlash || anyFlash || list[0];
+      if (!chosen) throw new Error("Metin modeli bulunamadı.");
+      return chosen.name.replace(/^models\//, "");
     }
     async function sendMsg() {
       const key = (localStorage.getItem("gemini_key") || keyInput.value || "").trim();
